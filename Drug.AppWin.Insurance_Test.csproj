@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net40</TargetFramework>
+    <AssemblyName>Drug.AppWin.Insurance_Test</AssemblyName>
+    <RootNamespace></RootNamespace>
+    <OutputType>Library</OutputType>
+    <PlatformTarget>x86</PlatformTarget>
+    <Prefer32Bit>true</Prefer32Bit>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>false</CheckForOverflowUnderflow>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Drug.AppInterface" HintPath="Dependencies\Drug.AppInterface.dll" />
+    <Reference Include="Drug.Insurance.Common" HintPath="Dependencies\Drug.Insurance.Common.dll" />
+    <Reference Include="Drug.Win.MedPlugIn" HintPath="Dependencies\Drug.Win.MedPlugIn.dll" />
+    <Reference Include="MedicineWinPOSFacade" HintPath="Dependencies\MedicineWinPOSFacade.dll" />
+    <Reference Include="Romens.Common.Win" HintPath="Dependencies\Romens.Common.Win.dll" />
+    <Reference Include="Drug.AppFactory" HintPath="Dependencies\Drug.AppFactory.dll" />
+    <Reference Include="DevExpress.XtraGrid.v13.2" HintPath="Dependencies\DevExpress.XtraGrid.v13.2.dll" />
+    <Reference Include="Newtonsoft.Json" HintPath="Dependencies\Newtonsoft.Json.dll" />
+    <Reference Include="ICSharpCode.SharpZipLib" HintPath="Dependencies\ICSharpCode.SharpZipLib.dll" />
+    <Reference Include="Drug.AppUtils" HintPath="Dependencies\Drug.AppUtils.dll" />
+    <Reference Include="Romens.RCP" HintPath="Dependencies\Romens.RCP.dll" />
+    <Reference Include="BouncyCastle.Crypto" HintPath="Dependencies\BouncyCastle.Crypto.dll" />
+    <Reference Include="EPPlus" HintPath="Dependencies\EPPlus.dll" />
+    <Reference Include="DevExpress.Data.v13.2" HintPath="Dependencies\DevExpress.Data.v13.2.dll" />
+    <Reference Include="Drug.WebAPI.JsonUtils" HintPath="Dependencies\Drug.WebAPI.JsonUtils.dll" />
+    <Reference Include="DevExpress.Utils.v13.2" HintPath="Dependencies\DevExpress.Utils.v13.2.dll" />
+    <Reference Include="OfficeUtils" HintPath="Dependencies\OfficeUtils.dll" />
+    <Reference Include="System" /><Reference Include="System.Core" /><Reference Include="System.Data" />
+    <Reference Include="System.Drawing" /><Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Web" /><Reference Include="System.Web.Extensions" /><Reference Include="System.Xml" />
+    <Reference Include="WindowsBase" /><Reference Include="PresentationCore" /><Reference Include="PresentationFramework" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net40" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Spire.PDFViewer" Version="8.3.0" />
+  </ItemGroup>
+</Project>
