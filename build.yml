@@ -1,0 +1,77 @@
+name: Build Drug.AppWin.Insurance_Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "Drug.AppWin.Insurance_Test_Project/**"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+
+      - name: Locate MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Show build environment
+        shell: pwsh
+        run: |
+          Write-Host "Runner: $env:RUNNER_OS"
+          msbuild -version
+          dotnet --info
+          $p = "Drug.AppWin.Insurance_Test_Project\Drug.AppWin.Insurance_Test.csproj"
+          if (!(Test-Path $p)) { throw "Project not found: $p" }
+          $dlls = Get-ChildItem "Drug.AppWin.Insurance_Test_Project\Dependencies" -Filter *.dll
+          Write-Host "Dependency DLL count: $($dlls.Count)"
+          if ($dlls.Count -lt 1) { throw "Dependencies folder is empty." }
+
+      - name: Restore and build .NET Framework 4.0 x86
+        shell: pwsh
+        run: |
+          $project = "Drug.AppWin.Insurance_Test_Project\Drug.AppWin.Insurance_Test.csproj"
+          $logDir = "build-logs"
+          New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+          msbuild $project /restore /m /t:Rebuild `
+            /p:Configuration=Release `
+            /p:Platform=x86 `
+            /p:ContinuousIntegrationBuild=true `
+            /v:minimal `
+            "/flp:logfile=$logDir\build.log;verbosity=normal" `
+            "/bl:$logDir\build.binlog"
+          if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with exit code $LASTEXITCODE" }
+
+      - name: Verify output assembly
+        if: success()
+        shell: pwsh
+        run: |
+          $dll = "Drug.AppWin.Insurance_Test_Project\bin\Release\Drug.AppWin.Insurance_Test.dll"
+          if (!(Test-Path $dll)) { throw "Expected DLL was not produced: $dll" }
+          $item = Get-Item $dll
+          if ($item.Length -lt 100000) { throw "DLL is unexpectedly small ($($item.Length) bytes)." }
+          Get-FileHash $dll -Algorithm SHA256 | Format-List
+          Write-Host "DLL size: $($item.Length) bytes"
+          Copy-Item $dll "Drug.AppWin.Insurance_Test.dll"
+          Copy-Item "Drug.AppWin.Insurance_Test_Project\RomensPlugIn_Test.xml" "RomensPlugIn_Test.xml"
+
+      - name: Upload build result and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Drug-AppWin-Insurance-Test-${{ github.run_number }}
+          path: |
+            Drug.AppWin.Insurance_Test.dll
+            RomensPlugIn_Test.xml
+            build-logs/**
+            Drug.AppWin.Insurance_Test_Project\bin\Release\*.dll
+          if-no-files-found: warn
+          retention-days: 14

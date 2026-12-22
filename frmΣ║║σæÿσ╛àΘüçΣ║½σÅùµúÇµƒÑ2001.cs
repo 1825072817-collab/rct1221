@@ -1,0 +1,362 @@
+using System;
+using System.Collections;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Windows.Forms;
+using DevExpress.XtraGrid.Views.Base;
+using Drug.AppInterface;
+using Romens.Common.Win;
+using Romens.Common.Win.Controls;
+using Romens.RCP.NET;
+
+namespace Drug.AppWin.Insurance;
+
+public class frm人员待遇享受检查2001 : Form
+{
+	private InsureClient ClientYB = null;
+
+	private DataSet DataSource = new DataSet();
+
+	private IDBAccesser objAccesser = null;
+
+	private ISystemProfile objSystemProfile = null;
+
+	private ILogInfo objLogInfo = null;
+
+	private DataSet DicData = null;
+
+	private IContainer components = null;
+
+	private BrowGrid GridData;
+
+	private Panel panel3;
+
+	private Panel panel5;
+
+	private Button btnExit;
+
+	private Label label20;
+
+	private TextBox txtPersonNo;
+
+	private ComboBox cmbMedType;
+
+	private Label label1;
+
+	private ComboBox cmbInsureType;
+
+	private Label label9;
+
+	private Button btnQuery;
+
+	private DateTimePicker txtBeginDate;
+
+	private Label label7;
+
+	private Label label3;
+
+	private TextBox txtPersonCBD;
+
+	public string PersonNo
+	{
+		set
+		{
+			if (value.ToString().Trim() != "")
+			{
+				((Control)txtPersonNo).Text = value;
+				((Control)txtPersonNo).Enabled = false;
+			}
+		}
+	}
+
+	public string PersonCBD
+	{
+		set
+		{
+			if (value.ToString().Trim() != "")
+			{
+				((Control)txtPersonCBD).Text = value;
+				((Control)txtPersonCBD).Enabled = false;
+			}
+		}
+	}
+
+	public string InsureType
+	{
+		set
+		{
+			((ListControl)cmbInsureType).SelectedValue = value;
+		}
+	}
+
+	public string MedType
+	{
+		set
+		{
+			((ListControl)cmbMedType).SelectedValue = value;
+		}
+	}
+
+	public frm人员待遇享受检查2001(IDBAccesser objAccesser, ISystemProfile objSystemProfile, ILogInfo objLogInfo, InsureClient ClientYB)
+	{
+		InitializeComponent();
+		this.objAccesser = objAccesser;
+		this.objSystemProfile = objSystemProfile;
+		this.objLogInfo = objLogInfo;
+		this.ClientYB = ClientYB;
+	}
+
+	public bool FormLoad()
+	{
+		//IL_0050: Unknown result type (might be due to invalid IL or missing references)
+		txtBeginDate.Value = DateTime.Now;
+		bool RetValue = false;
+		DicData = DBUtils.GetDataItem("YBRomens广东省医保-数据字典", "YBKGDSSZ", objAccesser, objLogInfo, objSystemProfile, ref RetValue);
+		if (!RetValue)
+		{
+			MessageBox.Show(DBUtils.ErrorMsg, "系统提示");
+			return false;
+		}
+		DataSet dataItemMX = DBUtils.GetDataItemMX("INSUTYPE", DicData);
+		cmbInsureType.DataSource = dataItemMX.Tables[0];
+		((ListControl)cmbInsureType).DisplayMember = "DisplayMember";
+		((ListControl)cmbInsureType).ValueMember = "ValueMember";
+		((ListControl)cmbInsureType).SelectedIndex = 0;
+		DataSet dataItemMX2 = DBUtils.GetDataItemMX("MED_TYPE", DicData);
+		cmbMedType.DataSource = dataItemMX2.Tables[0];
+		((ListControl)cmbMedType).DisplayMember = "DisplayMember";
+		((ListControl)cmbMedType).ValueMember = "ValueMember";
+		((ListControl)cmbMedType).SelectedIndex = 0;
+		return true;
+	}
+
+	private void btnQuery_Click(object sender, EventArgs e)
+	{
+		//IL_0080: Unknown result type (might be due to invalid IL or missing references)
+		if (!ClientYB.待遇享受检查_2001(((Control)txtPersonNo).Text, ((ListControl)cmbInsureType).SelectedValue.ToString(), objSystemProfile.AppOrgID, ((ListControl)cmbMedType).SelectedValue.ToString(), txtBeginDate.Value.ToString("yyyy-MM-dd"), ((Control)txtPersonCBD).Text))
+		{
+			MessageBox.Show(ClientYB.ErrorMsg, "系统提示");
+			return;
+		}
+		DataSet dataSet = ClientYB.dsReturn.Copy();
+		string text = "";
+		string text2 = "";
+		text = "待遇检查类型,基金支付类型,基金款项待遇享受标志";
+		text2 = "trt_chk_type,fund_pay_type,trt_enjymnt_flag".ToString().ToUpper();
+		DataTable table = DictionaryUtils.ZYDictionary(dataSet.Tables[0], text, text2, DicData);
+		dataSet.Tables.Clear();
+		dataSet.Tables.Add(table);
+		((CollectionBase)(object)((ColumnView)GridData.advGridView).Columns).Clear();
+		GridData.BoundToDataSet(dataSet, dataSet.Tables[0].TableName);
+		GridData.advGridView.BestFitColumns();
+		((Control)GridData).Visible = true;
+	}
+
+	private void btnExit_Click(object sender, EventArgs e)
+	{
+		((Form)this).Close();
+	}
+
+	protected override void Dispose(bool disposing)
+	{
+		if (disposing && components != null)
+		{
+			components.Dispose();
+		}
+		((Form)this).Dispose(disposing);
+	}
+
+	private void InitializeComponent()
+	{
+		//IL_0002: Unknown result type (might be due to invalid IL or missing references)
+		//IL_000c: Expected Obj, but got Unknown
+		//IL_000d: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0017: Expected Obj, but got Unknown
+		//IL_0018: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0022: Expected Obj, but got Unknown
+		//IL_0023: Unknown result type (might be due to invalid IL or missing references)
+		//IL_002d: Expected Obj, but got Unknown
+		//IL_002e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0038: Expected Obj, but got Unknown
+		//IL_0039: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0043: Expected Obj, but got Unknown
+		//IL_0044: Unknown result type (might be due to invalid IL or missing references)
+		//IL_004e: Expected Obj, but got Unknown
+		//IL_004f: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0059: Expected Obj, but got Unknown
+		//IL_005a: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0064: Expected Obj, but got Unknown
+		//IL_0065: Unknown result type (might be due to invalid IL or missing references)
+		//IL_006f: Expected Obj, but got Unknown
+		//IL_0070: Unknown result type (might be due to invalid IL or missing references)
+		//IL_007a: Expected Obj, but got Unknown
+		//IL_007b: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0085: Expected Obj, but got Unknown
+		//IL_0086: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0090: Expected Obj, but got Unknown
+		//IL_0091: Unknown result type (might be due to invalid IL or missing references)
+		//IL_009b: Expected Obj, but got Unknown
+		//IL_009c: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00a6: Expected Obj, but got Unknown
+		//IL_0137: Unknown result type (might be due to invalid IL or missing references)
+		//IL_044b: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0455: Expected Obj, but got Unknown
+		//IL_053e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0548: Expected Obj, but got Unknown
+		//IL_0634: Unknown result type (might be due to invalid IL or missing references)
+		//IL_063e: Expected Obj, but got Unknown
+		//IL_06c1: Unknown result type (might be due to invalid IL or missing references)
+		//IL_06cb: Expected Obj, but got Unknown
+		//IL_0893: Unknown result type (might be due to invalid IL or missing references)
+		//IL_089d: Expected Obj, but got Unknown
+		GridData = new BrowGrid();
+		panel3 = new Panel();
+		btnQuery = new Button();
+		txtBeginDate = new DateTimePicker();
+		label7 = new Label();
+		cmbMedType = new ComboBox();
+		label1 = new Label();
+		cmbInsureType = new ComboBox();
+		label9 = new Label();
+		label20 = new Label();
+		txtPersonNo = new TextBox();
+		btnExit = new Button();
+		panel5 = new Panel();
+		label3 = new Label();
+		txtPersonCBD = new TextBox();
+		((Control)panel3).SuspendLayout();
+		((Control)this).SuspendLayout();
+		((ControlBase)GridData).CtrlObject = null;
+		((Control)GridData).Dock = (DockStyle)5;
+		((ControlBase)GridData).FacadeURL = "";
+		GridData.IsAllowSelected = false;
+		GridData.IsUseColumnColor = false;
+		GridData.KeyField = "";
+		((ControlBase)GridData).LinkType = (emLinkType)0;
+		((Control)GridData).Location = new Point(0, 83);
+		((Control)GridData).Margin = new Padding(2);
+		((Control)GridData).Name = "GridData";
+		((ControlBase)GridData).NetInfo = "";
+		((ControlBase)GridData).RemoteDataType = "";
+		((ControlBase)GridData).RemoteUserGuid = "";
+		GridData.ShowCaption = false;
+		((Control)GridData).Size = new Size(933, 329);
+		((ControlBase)GridData).SysDate = new DateTime(0L);
+		((Control)GridData).TabIndex = 92;
+		GridData.TipCaption = "";
+		((Control)GridData).Visible = false;
+		((Control)panel3).Controls.Add((Control)(object)label3);
+		((Control)panel3).Controls.Add((Control)(object)txtPersonCBD);
+		((Control)panel3).Controls.Add((Control)(object)btnQuery);
+		((Control)panel3).Controls.Add((Control)(object)txtBeginDate);
+		((Control)panel3).Controls.Add((Control)(object)label7);
+		((Control)panel3).Controls.Add((Control)(object)cmbMedType);
+		((Control)panel3).Controls.Add((Control)(object)label1);
+		((Control)panel3).Controls.Add((Control)(object)cmbInsureType);
+		((Control)panel3).Controls.Add((Control)(object)label9);
+		((Control)panel3).Controls.Add((Control)(object)label20);
+		((Control)panel3).Controls.Add((Control)(object)txtPersonNo);
+		((Control)panel3).Controls.Add((Control)(object)btnExit);
+		((Control)panel3).Dock = (DockStyle)1;
+		((Control)panel3).Location = new Point(0, 0);
+		((Control)panel3).Name = "panel3";
+		((Control)panel3).Size = new Size(933, 83);
+		((Control)panel3).TabIndex = 91;
+		((Control)btnQuery).Anchor = (AnchorStyles)9;
+		((Control)btnQuery).Location = new Point(523, 48);
+		((Control)btnQuery).Name = "btnQuery";
+		((Control)btnQuery).Size = new Size(67, 23);
+		((Control)btnQuery).TabIndex = 101;
+		((Control)btnQuery).Text = "查询";
+		((ButtonBase)btnQuery).UseVisualStyleBackColor = true;
+		((Control)btnQuery).Click += btnQuery_Click;
+		((Control)txtBeginDate).Location = new Point(71, 47);
+		((Control)txtBeginDate).Name = "txtBeginDate";
+		((Control)txtBeginDate).Size = new Size(187, 21);
+		((Control)txtBeginDate).TabIndex = 100;
+		((Control)label7).Font = new Font("宋体", 9f, (FontStyle)0, (GraphicsUnit)3, (byte)134);
+		((Control)label7).Location = new Point(12, 44);
+		((Control)label7).Name = "label7";
+		((Control)label7).Size = new Size(55, 23);
+		((Control)label7).TabIndex = 99;
+		((Control)label7).Text = "开始时间";
+		label7.TextAlign = (ContentAlignment)16;
+		cmbMedType.DropDownStyle = (ComboBoxStyle)2;
+		((ListControl)cmbMedType).FormattingEnabled = true;
+		((Control)cmbMedType).Location = new Point(324, 48);
+		((Control)cmbMedType).Name = "cmbMedType";
+		((Control)cmbMedType).Size = new Size(187, 20);
+		((Control)cmbMedType).TabIndex = 98;
+		((Control)label1).Font = new Font("宋体", 9f, (FontStyle)0, (GraphicsUnit)3, (byte)134);
+		((Control)label1).Location = new Point(264, 45);
+		((Control)label1).Name = "label1";
+		((Control)label1).Size = new Size(54, 23);
+		((Control)label1).TabIndex = 97;
+		((Control)label1).Text = "医疗类别";
+		label1.TextAlign = (ContentAlignment)16;
+		cmbInsureType.DropDownStyle = (ComboBoxStyle)2;
+		((ListControl)cmbInsureType).FormattingEnabled = true;
+		((Control)cmbInsureType).Location = new Point(324, 20);
+		((Control)cmbInsureType).Name = "cmbInsureType";
+		((Control)cmbInsureType).Size = new Size(187, 20);
+		((Control)cmbInsureType).TabIndex = 96;
+		((Control)label9).Font = new Font("宋体", 9f, (FontStyle)0, (GraphicsUnit)3, (byte)134);
+		((Control)label9).Location = new Point(264, 17);
+		((Control)label9).Name = "label9";
+		((Control)label9).Size = new Size(54, 23);
+		((Control)label9).TabIndex = 95;
+		((Control)label9).Text = "险种类型";
+		label9.TextAlign = (ContentAlignment)16;
+		((Control)label20).Font = new Font("宋体", 9f, (FontStyle)0, (GraphicsUnit)3, (byte)134);
+		((Control)label20).Location = new Point(12, 15);
+		((Control)label20).Name = "label20";
+		((Control)label20).Size = new Size(53, 23);
+		((Control)label20).TabIndex = 93;
+		((Control)label20).Text = "人员编号";
+		label20.TextAlign = (ContentAlignment)16;
+		((Control)txtPersonNo).ForeColor = Color.Red;
+		((Control)txtPersonNo).Location = new Point(71, 16);
+		((Control)txtPersonNo).Name = "txtPersonNo";
+		((Control)txtPersonNo).Size = new Size(187, 21);
+		((Control)txtPersonNo).TabIndex = 94;
+		((Control)btnExit).Anchor = (AnchorStyles)9;
+		((Control)btnExit).Location = new Point(596, 48);
+		((Control)btnExit).Name = "btnExit";
+		((Control)btnExit).Size = new Size(67, 23);
+		((Control)btnExit).TabIndex = 84;
+		((Control)btnExit).Text = "退出";
+		((ButtonBase)btnExit).UseVisualStyleBackColor = true;
+		((Control)btnExit).Click += btnExit_Click;
+		((Control)panel5).Dock = (DockStyle)2;
+		((Control)panel5).Location = new Point(0, 412);
+		((Control)panel5).Name = "panel5";
+		((Control)panel5).Size = new Size(933, 38);
+		((Control)panel5).TabIndex = 90;
+		((Control)label3).Font = new Font("宋体", 9f, (FontStyle)0, (GraphicsUnit)3, (byte)134);
+		((Control)label3).Location = new Point(517, 17);
+		((Control)label3).Name = "label3";
+		((Control)label3).Size = new Size(100, 23);
+		((Control)label3).TabIndex = 110;
+		((Control)label3).Text = "参保地医保区划";
+		label3.TextAlign = (ContentAlignment)16;
+		((Control)txtPersonCBD).ForeColor = Color.Red;
+		((Control)txtPersonCBD).Location = new Point(626, 20);
+		((Control)txtPersonCBD).Name = "txtPersonCBD";
+		((Control)txtPersonCBD).Size = new Size(208, 21);
+		((Control)txtPersonCBD).TabIndex = 111;
+		((ContainerControl)this).AutoScaleDimensions = new SizeF(6f, 12f);
+		((ContainerControl)this).AutoScaleMode = (AutoScaleMode)1;
+		((Form)this).ClientSize = new Size(933, 450);
+		((Form)this).ControlBox = false;
+		((Control)this).Controls.Add((Control)(object)GridData);
+		((Control)this).Controls.Add((Control)(object)panel3);
+		((Control)this).Controls.Add((Control)(object)panel5);
+		((Form)this).FormBorderStyle = (FormBorderStyle)1;
+		((Control)this).Name = "frm人员待遇享受检查2001";
+		((Control)this).Text = "人员待遇享受检查2001";
+		((Control)panel3).ResumeLayout(false);
+		((Control)panel3).PerformLayout();
+		((Control)this).ResumeLayout(false);
+	}
+}
