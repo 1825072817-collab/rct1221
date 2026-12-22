@@ -49,6 +49,69 @@ jobs:
 
           Write-Host "Project and referenced DLL files found."
 
+      - name: Repair decompiler-generated C# code
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path . -Recurse -Filter *.cs |
+            Where-Object { $_.FullName -notmatch '\\(obj|bin)\\' }
+
+          $disposeCount = 0
+          $tokenCount = 0
+          $accessCount = 0
+
+          foreach ($file in $files) {
+            $content = [System.IO.File]::ReadAllText($file.FullName)
+            $original = $content
+
+            $content = [regex]::Replace(
+              $content,
+              '\(\([^)]*Form\)this\)\.Dispose\(disposing\);',
+              'base.Dispose(disposing);'
+            )
+
+            $content = [regex]::Replace(
+              $content,
+              'JToken\.op_Implicit\(([^\r\n;]*)\)',
+              'new JValue($1)'
+            )
+
+            $content = $content.Replace(
+              '((FormBase)this).facadeURL',
+              'base.facadeURL'
+            )
+
+            $content = $content.Replace(
+              '((FormBase)this).linkType',
+              'base.linkType'
+            )
+
+            if ($content -ne $original) {
+              $disposeCount += ([regex]::Matches(
+                $original,
+                '\(\([^)]*Form\)this\)\.Dispose\(disposing\);'
+              )).Count
+
+              $tokenCount += ([regex]::Matches(
+                $original,
+                'JToken\.op_Implicit\('
+              )).Count
+
+              if ($file.Name -eq 'frmHandle_MLGL.cs') {
+                $accessCount += 1
+              }
+
+              [System.IO.File]::WriteAllText(
+                $file.FullName,
+                $content,
+                [System.Text.UTF8Encoding]::new($false)
+              )
+            }
+          }
+
+          Write-Host "Dispose repairs: $disposeCount"
+          Write-Host "JToken repairs: $tokenCount"
+          Write-Host "Protected access repair files: $accessCount"
+
       - name: Build .NET Framework 4.0 x86
         shell: pwsh
         run: |
