@@ -65,7 +65,7 @@ jobs:
 
             $content = [regex]::Replace(
               $content,
-              '\(\([^)]*Form\)this\)\.Dispose\(disposing\);',
+           '\(\([^)]*\)this\)\.Dispose\(disposing\);',
               'base.Dispose(disposing);'
             )
 
