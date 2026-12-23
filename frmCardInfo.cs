@@ -413,6 +413,7 @@ public class frmCardInfo : Form, ICardInfo
 		((Control)btnRXQuery).Click += BtnRXQuery_Click;
 		((Control)btn_补单退费).Click += Btn_补单退费_Click;
 		((Control)btn_处方查询).Click += Btn_处方查询_Click;
+		((Control)btn_电子处方查询).Click += Btn_电子处方查询_Click;
 		((Control)btn_医生信息维护).Click += Btn_医生信息维护_Click;
 		((Form)this).KeyPreview = true;
 	}
@@ -803,6 +804,284 @@ public class frmCardInfo : Form, ICardInfo
 		}
 	}
 
+	private void Btn_电子处方查询_Click(object sender, EventArgs e)
+	{
+		try
+		{
+			if (dsReadCard == null || !dsReadCard.Tables.Contains("基本信息") || dsReadCard.Tables["基本信息"].Rows.Count == 0)
+			{
+				MessageBox.Show("请先完成医保读卡！", "系统提示");
+				return;
+			}
+			if (!ParaList.ContainsKey("就诊凭证类型:") || ParaList["就诊凭证类型:"] != "03")
+			{
+				MessageBox.Show("广东医保电子处方线下授权仅支持社保卡，请使用社保卡重新读卡。", "系统提示");
+				return;
+			}
+			if (!ParaList.ContainsKey("社保卡号:") || string.IsNullOrEmpty(ParaList["社保卡号:"].Trim()))
+			{
+				MessageBox.Show("读卡器没有返回社保卡卡号/读卡流水号，不能调用 CFYYJG111。请检查社保卡读卡返回值。", "系统提示");
+				return;
+			}
+
+			DataRow person = dsReadCard.Tables["基本信息"].Rows[0];
+			string personCertType = person["人员证件类型"].ToString().Trim();
+			string certNo = person["证件号码"].ToString().Trim();
+			string personName = person["人员姓名"].ToString().Trim();
+			string cardSerialNo = ParaList["社保卡号:"].Trim();
+			string insuAdmdvs = ParaList.ContainsKey("参保地医保区划:") ? ParaList["参保地医保区划:"].Trim() : "";
+			if (dsReadCard.Tables.Contains("参保信息") && dsReadCard.Tables["参保信息"].Rows.Count > 0 && cmbInsureType.SelectedValue != null)
+			{
+				string selectedInsuType = cmbInsureType.SelectedValue.ToString();
+				foreach (DataRow insuRow in dsReadCard.Tables["参保信息"].Rows)
+				{
+					if (insuRow["险种类型"].ToString() == selectedInsuType)
+					{
+						insuAdmdvs = insuRow["参保地医保区划"].ToString();
+						break;
+					}
+				}
+			}
+			if (!string.IsNullOrEmpty(insuAdmdvs))
+				ClientYB.Set_insuplc_admdvs(insuAdmdvs);
+			if (string.IsNullOrEmpty(personCertType) || string.IsNullOrEmpty(certNo) || string.IsNullOrEmpty(personName))
+			{
+				MessageBox.Show("读卡返回的人员证件类型、证件号码或姓名为空，不能查询电子处方。", "系统提示");
+				return;
+			}
+
+			// 1. CFYYJG111: only the social-security-card credential type is accepted by the specification.
+			if (!ClientYB.获取电子处方访问令牌_CFYYJG111("03", cardSerialNo, personCertType, certNo, personName))
+			{
+				MessageBox.Show("获取电子处方访问令牌失败：" + ClientYB.ErrorMsg, "医保接口提示");
+				return;
+			}
+			DataSet tokenData = ClientYB.dsReturn.Copy();
+			if (tokenData.Tables.Count == 0 || tokenData.Tables[0].Rows.Count == 0 || !tokenData.Tables[0].Columns.Contains("电子处方访问令牌"))
+			{
+				MessageBox.Show("CFYYJG111 已返回，但没有取得电子处方访问令牌。", "系统提示");
+				return;
+			}
+			string ecToken = tokenData.Tables[0].Rows[0]["电子处方访问令牌"].ToString();
+			if (string.IsNullOrEmpty(ecToken))
+			{
+				MessageBox.Show("CFYYJG111 返回的电子处方访问令牌为空。", "系统提示");
+				return;
+			}
+
+			// 2. CFYYJG101: use ec_token from 111; do not confuse it with the epc_token returned by 101.
+			if (!ClientYB.电子处方线下流转授权_CFYYJG101(personCertType, certNo, ecToken, "0", "", insuAdmdvs, personName))
+			{
+				MessageBox.Show("电子处方线下授权查询失败：" + ClientYB.ErrorMsg, "医保接口提示");
+				return;
+			}
+			DataSet authData = ClientYB.dsReturn.Copy();
+			if (!authData.Tables.Contains("基本信息") || authData.Tables["基本信息"].Rows.Count == 0)
+			{
+				MessageBox.Show("医保电子处方中心没有返回待取药处方。", "系统提示");
+				return;
+			}
+
+			// Always let the cashier choose from the returned list, including the single-record case.
+			string epcToken = "";
+			string authRxno = "";
+			using (电子处方线下流转授权 selector = new 电子处方线下流转授权(authData, "线下"))
+			{
+				if (selector.ShowDialog() != DialogResult.OK)
+					return;
+				epcToken = selector.epcToken;
+				authRxno = selector.authRxno;
+			}
+			if (string.IsNullOrEmpty(epcToken) || string.IsNullOrEmpty(authRxno))
+			{
+				MessageBox.Show("所选处方缺少电子处方令牌或医保处方授权编号。", "系统提示");
+				return;
+			}
+
+			// 3. CFYYJG104: download the selected prescription only.
+			if (!ClientYB.电子处方下载_CFYYJG104(epcToken, authRxno))
+			{
+				MessageBox.Show("下载所选电子处方失败：" + ClientYB.ErrorMsg, "医保接口提示");
+				return;
+			}
+			DataSet rxData = ClientYB.dsReturn.Copy();
+			if (!rxData.Tables.Contains("处方信息") || rxData.Tables["处方信息"].Rows.Count == 0
+				|| !rxData.Tables.Contains("处方明细") || !rxData.Tables.Contains("处方门诊"))
+			{
+				MessageBox.Show("CFYYJG104 返回的数据结构不完整，缺少处方信息、处方明细或处方门诊。", "系统提示");
+				return;
+			}
+			string hiRxno = rxData.Tables["处方信息"].Rows[0]["医保处方编号"].ToString();
+			if (string.IsNullOrEmpty(hiRxno))
+			{
+				MessageBox.Show("CFYYJG104 未返回医保处方编号。", "系统提示");
+				return;
+			}
+
+			// Persist into the existing GDS RXDLoad* tables used by the POS sale path.
+			DataSet gdsData = BuildGDSRxDataSet(rxData, authRxno, epcToken, person, insuAdmdvs);
+			if (!dbHelper.电子处方下载7203(hiRxno, gdsData))
+			{
+				MessageBox.Show("电子处方已从医保下载，但写入雨诺 GDS 处方表失败：" + dbHelper.ErrorMsg, "系统提示");
+				return;
+			}
+
+			// Feed the selected HI prescription number back into the original POS card-info payload.
+			if (!ParaList.ContainsKey("医保处方编号:")) ParaList.Add("医保处方编号:", hiRxno); else ParaList["医保处方编号:"] = hiRxno;
+			if (!ParaList.ContainsKey("医保处方号")) ParaList.Add("医保处方号", hiRxno); else ParaList["医保处方号"] = hiRxno;
+			if (!ParaList.ContainsKey("医保处方号:")) ParaList.Add("医保处方号:", hiRxno); else ParaList["医保处方号:"] = hiRxno;
+			if (!ParaList.ContainsKey("授权医保处方号:")) ParaList.Add("授权医保处方号:", authRxno); else ParaList["授权医保处方号:"] = authRxno;
+			if (!ParaList.ContainsKey("医保处方启用标志:")) ParaList.Add("医保处方启用标志:", "1"); else ParaList["医保处方启用标志:"] = "1";
+			if (!ParaList.ContainsKey("处方标志:")) ParaList.Add("处方标志:", "1"); else ParaList["处方标志:"] = "1";
+			if (rxData.Tables["处方门诊"].Rows.Count > 0)
+			{
+				DataRow rxOtp = rxData.Tables["处方门诊"].Rows[0];
+				病种编码 = GetRxValue(rxOtp, "病种编码");
+				病种名称 = GetRxValue(rxOtp, "病种名称");
+				主诊断代码 = GetRxValue(rxOtp, "主诊断代码");
+				主诊断名称 = GetRxValue(rxOtp, "主诊断名称");
+				ParaList["病种编码:"] = 病种编码;
+				ParaList["病种名称:"] = 病种名称;
+				ParaList["诊断代码:"] = 主诊断代码;
+				ParaList["诊断名称:"] = 主诊断名称;
+				string medType = GetRxValue(rxOtp, "医疗类别");
+				if (!string.IsNullOrEmpty(medType))
+				{
+					try { ((ListControl)cmbMedType).SelectedValue = medType; } catch { }
+				}
+			}
+			CheckRXFlag = true;
+			((Control)txtRXNo).Text = hiRxno;
+			MessageBox.Show("电子处方选择并下载成功。\r\n医保处方号：" + hiRxno, "系统提示");
+		}
+		catch (Exception ex)
+		{
+			LogHelper.WriteLog("CFYYJG111-101-104电子处方选择", ex.ToString());
+			MessageBox.Show("电子处方查询/选择异常：" + ex.Message, "系统提示");
+		}
+	}
+
+	private DataSet BuildGDSRxDataSet(DataSet rxData, string authRxno, string epcToken, DataRow person, string insuAdmdvs)
+	{
+		DataSet result = new DataSet();
+		DataTable main = CreateRxTable("主数据", "医保处方授权编号,电子处方令牌,医保处方编号,定点医疗机构编号,定点医疗机构名称,开方时间,药品数量剂数,处方整剂用法编号,处方整剂用法名称,处方整剂频次编号,处方整剂频次名称,处方整剂剂量单位,处方整剂单次剂量数,处方整剂医嘱说明,处方有效天数,有效截止时间,复用多次使用标志,最大复用次数,已复用次数,使用最小间隔天数,处方原件,消息号ID,业务周期号");
+		DataRow rxMain = main.NewRow();
+		DataRow info = rxData.Tables["处方信息"].Rows[0];
+		SetRxValue(rxMain, "医保处方授权编号", authRxno);
+		SetRxValue(rxMain, "电子处方令牌", epcToken);
+		SetRxValue(rxMain, "医保处方编号", GetRxValue(info, "医保处方编号"));
+		SetRxValue(rxMain, "定点医疗机构编号", GetRxValue(info, "定点医疗机构编号"));
+		SetRxValue(rxMain, "定点医疗机构名称", GetRxValue(info, "定点医疗机构名称"));
+		SetRxValue(rxMain, "开方时间", GetRxValue(info, "开方时间"));
+		SetRxValue(rxMain, "药品数量剂数", rxData.Tables["处方明细"].Rows.Count.ToString());
+		SetRxValue(rxMain, "有效截止时间", GetRxValue(info, "有效截止时间"));
+		SetRxValue(rxMain, "处方原件", GetRxValue(info, "处方原件"));
+		SetRxValue(rxMain, "消息号ID", "");
+		SetRxValue(rxMain, "业务周期号", "");
+		main.Rows.Add(rxMain);
+		result.Tables.Add(main);
+
+		DataTable mz = CreateRxTable("门诊信息", "医保处方编号,就诊ID,医疗类别,住院门诊号,人员编号,患者姓名,年龄,患者身高,患者体重,性别,妊娠孕周,新生儿标志,新生儿日月龄,哺乳期标志,过敏史,参保地医保区划,人员证件类型,证件号码,险种类型,开方科室名称,开方科室编号,开方医师姓名,药师姓名,医疗机构药师审方时间,就诊时间,病种编码,病种名称,是否特殊病种,主诊断代码,主诊断名称,疾病病情描述,是否初诊,消息号ID,业务周期号");
+		DataRow mzRow = mz.NewRow();
+		DataRow otp = rxData.Tables["处方门诊"].Rows.Count > 0 ? rxData.Tables["处方门诊"].Rows[0] : null;
+		SetRxValue(mzRow, "医保处方编号", GetRxValue(info, "医保处方编号"));
+		SetRxValue(mzRow, "人员编号", GetRxValue(person, "人员编号"));
+		SetRxValue(mzRow, "患者姓名", GetRxValue(person, "人员姓名"));
+		SetRxValue(mzRow, "年龄", GetRxValue(person, "年龄"));
+		SetRxValue(mzRow, "性别", GetRxValue(person, "性别"));
+		SetRxValue(mzRow, "参保地医保区划", insuAdmdvs);
+		SetRxValue(mzRow, "人员证件类型", GetRxValue(person, "人员证件类型"));
+		SetRxValue(mzRow, "证件号码", GetRxValue(person, "证件号码"));
+		if (otp != null)
+		{
+			SetRxValue(mzRow, "医疗类别", GetRxValue(otp, "医疗类别"));
+			SetRxValue(mzRow, "患者姓名", string.IsNullOrEmpty(GetRxValue(otp, "姓名")) ? GetRxValue(person, "人员姓名") : GetRxValue(otp, "姓名"));
+			SetRxValue(mzRow, "年龄", string.IsNullOrEmpty(GetRxValue(otp, "年龄")) ? GetRxValue(person, "年龄") : GetRxValue(otp, "年龄"));
+			SetRxValue(mzRow, "性别", string.IsNullOrEmpty(GetRxValue(otp, "性别")) ? GetRxValue(person, "性别") : GetRxValue(otp, "性别"));
+			SetRxValue(mzRow, "新生儿标志", GetRxValue(otp, "新生儿标志"));
+			SetRxValue(mzRow, "新生儿日月龄", GetRxValue(otp, "新生儿日"));
+			SetRxValue(mzRow, "哺乳期标志", GetRxValue(otp, "哺乳期标志"));
+			SetRxValue(mzRow, "过敏史", GetRxValue(otp, "过敏史"));
+			SetRxValue(mzRow, "病种编码", GetRxValue(otp, "病种编码"));
+			SetRxValue(mzRow, "病种名称", GetRxValue(otp, "病种名称"));
+			SetRxValue(mzRow, "主诊断代码", GetRxValue(otp, "主诊断代码"));
+			SetRxValue(mzRow, "主诊断名称", GetRxValue(otp, "主诊断名称"));
+			SetRxValue(mzRow, "疾病病情描述", GetRxValue(otp, "疾病病情描述"));
+		}
+		SetRxValue(mzRow, "开方科室名称", GetRxValue(info, "开方科室名称"));
+		SetRxValue(mzRow, "消息号ID", "");
+		SetRxValue(mzRow, "业务周期号", "");
+		mz.Rows.Add(mzRow);
+		result.Tables.Add(mz);
+
+		DataTable zd = CreateRxTable("诊断信息", "医保处方编号,诊断类别,主诊断标志,诊断排序号,诊断代码,诊断名称,诊断科室,诊断医生编码,诊断医生姓名,诊断时间,消息号ID,业务周期号");
+		result.Tables.Add(zd);
+
+		DataTable mx = CreateRxTable("明细信息", "医保处方编号,医疗目录编码,定点医药机构目录编号,院内制剂标志,处方项目分类代码,处方项目分类名称,中药类别名称,中药类别代码,草药脚注,药物类型代码,药物类型,主要用药标志,加急标志,基本药物标志,是否进口药品,药品条形编码,药品商品名,通用名编码,药品通用名,化学名称,药品本位码,药品剂型,药品规格,生厂厂家,药品单价,药品数量,药品数量单位,药品总金额,用药途径代码,用药途径描述,用药开始时间,用药结束时间,用药天数,药品剂量单位,单次用量,单次剂量单位,使用频次编码,使用频次名称,用药总量,用药总量单位,病种编码,消息号ID,业务周期号");
+		foreach (DataRow src in rxData.Tables["处方明细"].Rows)
+		{
+			DataRow dst = mx.NewRow();
+			SetRxValue(dst, "医保处方编号", GetRxValue(info, "医保处方编号"));
+			SetRxValue(dst, "医疗目录编码", GetRxValue(src, "医疗目录编码"));
+			SetRxValue(dst, "定点医药机构目录编号", GetRxValue(src, "定点医药机构目录编号"));
+			SetRxValue(dst, "院内制剂标志", GetRxValue(src, "医疗机构制剂标志"));
+			SetRxValue(dst, "处方项目分类代码", GetRxValue(src, "处方项目分类代码"));
+			SetRxValue(dst, "处方项目分类名称", GetRxValue(src, "处方项目分类名称"));
+			SetRxValue(dst, "中药类别名称", GetRxValue(src, "中药类别名称"));
+			SetRxValue(dst, "中药类别代码", GetRxValue(src, "中药类别代码"));
+			SetRxValue(dst, "草药脚注", GetRxValue(src, "草药脚注"));
+			SetRxValue(dst, "药物类型代码", GetRxValue(src, "药物类型代码"));
+			SetRxValue(dst, "药物类型", GetRxValue(src, "药物类型"));
+			SetRxValue(dst, "主要用药标志", GetRxValue(src, "主要用药标志"));
+			SetRxValue(dst, "加急标志", GetRxValue(src, "加急标志"));
+			SetRxValue(dst, "基本药物标志", GetRxValue(src, "基本药物标志"));
+			SetRxValue(dst, "是否进口药品", GetRxValue(src, "是否进口药品"));
+			SetRxValue(dst, "药品商品名", GetRxValue(src, "药品商品名"));
+			SetRxValue(dst, "药品通用名", GetRxValue(src, "药品通用名"));
+			SetRxValue(dst, "药品剂型", GetRxValue(src, "药品剂型"));
+			SetRxValue(dst, "药品规格", GetRxValue(src, "药品规格"));
+			SetRxValue(dst, "生厂厂家", GetRxValue(src, "生厂厂家"));
+			SetRxValue(dst, "药品数量", GetRxValue(src, "药品发药数量"));
+			SetRxValue(dst, "用药途径代码", GetRxValue(src, "用药途径代码"));
+			SetRxValue(dst, "用药途径描述", GetRxValue(src, "用药途径描述"));
+			SetRxValue(dst, "用药开始时间", GetRxValue(src, "用药开始时间"));
+			SetRxValue(dst, "用药结束时间", GetRxValue(src, "用药结束时间"));
+			SetRxValue(dst, "用药天数", GetRxValue(src, "用药天数"));
+			SetRxValue(dst, "药品剂量单位", GetRxValue(src, "药品发药单位"));
+			SetRxValue(dst, "单次用量", GetRxValue(src, "单次用量"));
+			SetRxValue(dst, "单次剂量单位", GetRxValue(src, "单次剂量单位"));
+			SetRxValue(dst, "使用频次编码", GetRxValue(src, "使用频次编码"));
+			SetRxValue(dst, "使用频次名称", GetRxValue(src, "使用频次名称"));
+			SetRxValue(dst, "用药总量", GetRxValue(src, "用药总量"));
+			SetRxValue(dst, "用药总量单位", GetRxValue(src, "用药总量单位"));
+			SetRxValue(dst, "病种编码", GetRxValue(otp, "病种编码"));
+			SetRxValue(dst, "消息号ID", "");
+			SetRxValue(dst, "业务周期号", "");
+			mx.Rows.Add(dst);
+		}
+		result.Tables.Add(mx);
+		return result;
+	}
+
+	private DataTable CreateRxTable(string tableName, string columnNames)
+	{
+		DataTable table = new DataTable(tableName);
+		string[] columns = columnNames.Split(',');
+		for (int i = 0; i < columns.Length; i++) table.Columns.Add(columns[i], typeof(string));
+		return table;
+	}
+
+	private string GetRxValue(DataRow row, string columnName)
+	{
+		if (row == null || row.Table == null || !row.Table.Columns.Contains(columnName) || row[columnName] == DBNull.Value) return "";
+		return row[columnName].ToString();
+	}
+
+	private void SetRxValue(DataRow row, string columnName, string value)
+	{
+		if (row.Table.Columns.Contains(columnName)) row[columnName] = value == null ? "" : value;
+	}
+
 	private void Btn_处方查询_Click(object sender, EventArgs e)
 	{
 		//IL_005f: Unknown result type (might be due to invalid IL or missing references)
@@ -1107,6 +1386,9 @@ public class frmCardInfo : Form, ICardInfo
 			text13 = dictionary3["姓名"];
 			text9 = dictionary3["卡识别码"];
 			text11 = dictionary3["卡号"];
+			// CFYYJG111 requires the serial/number returned by the social-security-card reader.
+			// Keep it separately; 就诊凭证编号 remains unchanged for the existing 1101/POS flow.
+			ParaList["社保卡号:"] = text11;
 			text14 = dictionary3["行政区划代码"];
 			if (text14 != "")
 			{
@@ -1579,6 +1861,10 @@ public class frmCardInfo : Form, ICardInfo
 		LogHelper.WriteLog("CardInfo", CardInfo);
 		LogHelper.WriteLog(text, "处理结束");
 		((Control)btn_处方查询).Enabled = true;
+		((Control)btn_电子处方查询).Enabled = ParaList.ContainsKey("社保卡号:")
+			&& !string.IsNullOrEmpty(ParaList["社保卡号:"].Trim())
+			&& ParaList.ContainsKey("就诊凭证类型:")
+			&& ParaList["就诊凭证类型:"] == "03";
 	}
 
 	private void btnCancel_Click(object sender, EventArgs e)
@@ -2640,11 +2926,11 @@ public class frmCardInfo : Form, ICardInfo
 		((Control)btn_电子处方查询).Enabled = false;
 		((Control)btn_电子处方查询).Font = new Font("宋体", 10f, (FontStyle)1);
 		((Control)btn_电子处方查询).ForeColor = Color.Red;
-		((Control)btn_电子处方查询).Location = new Point(660, 58);
+		((Control)btn_电子处方查询).Location = new Point(475, 168); // Place beside prescription number inside the 595px form client area.
 		((Control)btn_电子处方查询).Name = "btn_电子处方查询";
 		((Control)btn_电子处方查询).Size = new Size(109, 25);
 		((Control)btn_电子处方查询).TabIndex = 141;
-		((Control)btn_电子处方查询).Text = "处方查询";
+		((Control)btn_电子处方查询).Text = "医保电子处方选择";
 		((ButtonBase)btn_电子处方查询).UseVisualStyleBackColor = true;
 		((Control)txtCFDH).ForeColor = Color.Red;
 		((Control)txtCFDH).Location = new Point(897, 5);
