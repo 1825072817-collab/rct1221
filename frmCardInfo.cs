@@ -829,7 +829,7 @@ public class frmCardInfo : Form, ICardInfo
 				using (电子处方线下流转授权 selector = new 电子处方线下流转授权(mockAuthData, "线下"))
 				{
 					if (selector.ShowDialog() == DialogResult.OK)
-						MessageBox.Show("模拟选择窗口验证成功。该记录是测试数据，没有调用医保接口，也没有写入处方表。", "模拟测试");
+	{6}ShowMockPrescriptionDownload();
 				}
 				return;
 			}
@@ -973,6 +973,73 @@ public class frmCardInfo : Form, ICardInfo
 		{
 			LogHelper.WriteLog("CFYYJG111-101-104电子处方选择", ex.ToString());
 			MessageBox.Show("电子处方查询/选择异常：" + ex.Message, "系统提示");
+		}
+	}
+
+
+	// 仅用于无实体社保卡开发/验收环境的模拟下载展示；不调用医保接口、不写数据库、不进入结算或核销。
+	private void ShowMockPrescriptionDownload()
+	{
+		using (Form form = new Form())
+		{
+			form.Text = "电子处方模拟下载（TEST ONLY）";
+			form.StartPosition = FormStartPosition.CenterParent;
+			form.FormBorderStyle = FormBorderStyle.FixedDialog;
+			form.MinimizeBox = false;
+			form.MaximizeBox = false;
+			form.Width = 760;
+			form.Height = 430;
+
+			Label title = new Label();
+			title.Left = 16; title.Top = 14; title.Width = 710; title.Height = 28;
+			title.Text = "模拟处方：TEST-RX-DO-NOT-USE    状态：测试数据，不是真实医保处方";
+			title.Font = new System.Drawing.Font("微软雅黑", 10F, System.Drawing.FontStyle.Bold);
+			form.Controls.Add(title);
+
+			Label patient = new Label();
+			patient.Left = 16; patient.Top = 48; patient.Width = 710; patient.Height = 24;
+			patient.Text = "患者：当前测试读卡人员    开方时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+			form.Controls.Add(patient);
+
+			DataTable drugs = new DataTable("模拟药品明细");
+			drugs.Columns.Add("药品名称");
+			drugs.Columns.Add("规格");
+			drugs.Columns.Add("用法用量");
+			drugs.Columns.Add("数量");
+			drugs.Columns.Add("单位");
+			drugs.Rows.Add("测试药品A（禁止销售）", "10mg×10片", "口服，每日2次", "1", "盒");
+			drugs.Rows.Add("测试药品B（禁止销售）", "0.25g×12粒", "口服，每日3次", "2", "盒");
+
+			DataGridView grid = new DataGridView();
+			grid.Left = 16; grid.Top = 82; grid.Width = 710; grid.Height = 220;
+			grid.ReadOnly = true;
+			grid.AllowUserToAddRows = false;
+			grid.AllowUserToDeleteRows = false;
+			grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+			grid.DataSource = drugs;
+			form.Controls.Add(grid);
+
+			Label warning = new Label();
+			warning.Left = 16; warning.Top = 312; warning.Width = 710; warning.Height = 38;
+			warning.ForeColor = System.Drawing.Color.DarkRed;
+			warning.Text = "重要：以下均为虚构测试数据。模拟下载只验证明细展示，不写入 YBMedGDS 表，不可用于销售、医保结算或 7206/7207。";
+			form.Controls.Add(warning);
+
+			Button download = new Button();
+			download.Text = "模拟下载（仅展示）";
+			download.Left = 500; download.Top = 350; download.Width = 145; download.Height = 30;
+			download.DialogResult = DialogResult.OK;
+			form.Controls.Add(download);
+			Button cancel = new Button();
+			cancel.Text = "关闭";
+			cancel.Left = 655; cancel.Top = 350; cancel.Width = 70; cancel.Height = 30;
+			cancel.DialogResult = DialogResult.Cancel;
+			form.Controls.Add(cancel);
+			form.AcceptButton = download;
+			form.CancelButton = cancel;
+
+			if (form.ShowDialog(this) == DialogResult.OK)
+				MessageBox.Show("模拟下载展示完成。没有调用医保接口，没有写入数据库，也没有设置真实处方标志。", "模拟测试");
 		}
 	}
 
