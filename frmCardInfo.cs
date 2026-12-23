@@ -1036,12 +1036,19 @@ public class frmCardInfo : Form, ICardInfo
 			SetRxValue(dst, "加急标志", GetRxValue(src, "加急标志"));
 			SetRxValue(dst, "基本药物标志", GetRxValue(src, "基本药物标志"));
 			SetRxValue(dst, "是否进口药品", GetRxValue(src, "是否进口药品"));
+			SetRxValue(dst, "药品条形编码", GetRxValue(src, "药品条形编码"));
 			SetRxValue(dst, "药品商品名", GetRxValue(src, "药品商品名"));
+			SetRxValue(dst, "通用名编码", GetRxValue(src, "通用名编码"));
 			SetRxValue(dst, "药品通用名", GetRxValue(src, "药品通用名"));
+			SetRxValue(dst, "化学名称", GetRxValue(src, "化学名称"));
+			SetRxValue(dst, "药品本位码", GetRxValue(src, "药品本位码"));
 			SetRxValue(dst, "药品剂型", GetRxValue(src, "药品剂型"));
 			SetRxValue(dst, "药品规格", GetRxValue(src, "药品规格"));
 			SetRxValue(dst, "生厂厂家", GetRxValue(src, "生厂厂家"));
+			SetRxValue(dst, "药品单价", GetRxValue(src, "药品单价"));
 			SetRxValue(dst, "药品数量", GetRxValue(src, "药品发药数量"));
+			SetRxValue(dst, "药品数量单位", GetRxValue(src, "药品数量单位"));
+			SetRxValue(dst, "药品总金额", GetRxValue(src, "药品总金额"));
 			SetRxValue(dst, "用药途径代码", GetRxValue(src, "用药途径代码"));
 			SetRxValue(dst, "用药途径描述", GetRxValue(src, "用药途径描述"));
 			SetRxValue(dst, "用药开始时间", GetRxValue(src, "用药开始时间"));
@@ -1861,10 +1868,11 @@ public class frmCardInfo : Form, ICardInfo
 		LogHelper.WriteLog("CardInfo", CardInfo);
 		LogHelper.WriteLog(text, "处理结束");
 		((Control)btn_处方查询).Enabled = true;
-		((Control)btn_电子处方查询).Enabled = ParaList.ContainsKey("社保卡号:")
-			&& !string.IsNullOrEmpty(ParaList["社保卡号:"].Trim())
-			&& ParaList.ContainsKey("就诊凭证类型:")
-			&& ParaList["就诊凭证类型:"] == "03";
+		// 任何方式只要成功完成医保读卡并进入此处，均允许点击电子处方按钮。
+		// 具体接口是否支持该凭证类型，在按钮事件中按接口规范校验，不能伪造社保卡流水号。
+		((Control)btn_电子处方查询).Enabled = dsReadCard != null
+			&& dsReadCard.Tables.Contains("基本信息")
+			&& dsReadCard.Tables["基本信息"].Rows.Count > 0;
 	}
 
 	private void btnCancel_Click(object sender, EventArgs e)
