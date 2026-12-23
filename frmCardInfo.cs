@@ -829,7 +829,9 @@ public class frmCardInfo : Form, ICardInfo
 				using (电子处方线下流转授权 selector = new 电子处方线下流转授权(mockAuthData, "线下"))
 				{
 					if (selector.ShowDialog() == DialogResult.OK)
-	{6}ShowMockPrescriptionDownload();
+					{
+						ShowMockPrescriptionDownload();
+					}
 				}
 				return;
 			}
