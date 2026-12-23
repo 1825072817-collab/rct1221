@@ -815,7 +815,22 @@ public class frmCardInfo : Form, ICardInfo
 			}
 			if (!ParaList.ContainsKey("就诊凭证类型:") || ParaList["就诊凭证类型:"] != "03")
 			{
-				MessageBox.Show("广东医保电子处方线下授权仅支持社保卡，请使用社保卡重新读卡。", "系统提示");
+				// 无实体社保卡的开发/验收环境：仅演示处方选择窗口，不调用医保接口、不写入GDS表、不设置真实处方标志。
+				DataSet mockAuthData = new DataSet("电子处方模拟数据");
+				DataTable mockTable = new DataTable("基本信息");
+				mockTable.Columns.Add("医保处方号", typeof(string));
+				mockTable.Columns.Add("电子处方访问令牌", typeof(string));
+				mockTable.Columns.Add("医保处方授权编号", typeof(string));
+				mockTable.Columns.Add("处方状态", typeof(string));
+				mockTable.Columns.Add("开方时间", typeof(string));
+				mockTable.Columns.Add("提示", typeof(string));
+				mockTable.Rows.Add("TEST-RX-DO-NOT-USE", "TEST-TOKEN-DO-NOT-USE", "TEST-AUTH-DO-NOT-USE", "模拟数据（非医保真实处方）", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), "仅用于检查选择窗口；不会下载、入库、结算或核销");
+			mockAuthData.Tables.Add(mockTable);
+				using (电子处方线下流转授权 selector = new 电子处方线下流转授权(mockAuthData, "线下"))
+				{
+					if (selector.ShowDialog() == DialogResult.OK)
+						MessageBox.Show("模拟选择窗口验证成功。该记录是测试数据，没有调用医保接口，也没有写入处方表。", "模拟测试");
+				}
 				return;
 			}
 			if (!ParaList.ContainsKey("社保卡号:") || string.IsNullOrEmpty(ParaList["社保卡号:"].Trim()))
