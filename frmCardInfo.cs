@@ -1014,6 +1014,73 @@ public class frmCardInfo : Form, ICardInfo
 		}
 	}
 
+
+	// Build #15：真实电子处方只读展示。仅绑定内存 DataSet，不写数据库、不回填 POS、不触发结算/核销。
+	private void ShowReadOnlyPrescriptionData(DataSet rxData, string hiRxno)
+	{
+		using (Form form = new Form())
+		{
+			form.Text = "医保电子处方只读验收 - " + hiRxno;
+			form.StartPosition = FormStartPosition.CenterParent;
+			form.Width = 1050;
+			form.Height = 680;
+			form.MinimizeBox = false;
+			form.MaximizeBox = true;
+
+			Label title = new Label();
+			title.Left = 12;
+			title.Top = 12;
+			title.Width = 1000;
+			title.Height = 28;
+			title.Font = new Font("微软雅黑", 10F, FontStyle.Bold);
+			title.Text = "真实医保处方编号：" + hiRxno + "    （只读验收，不关联销售单）";
+			form.Controls.Add(title);
+
+			TabControl tabs = new TabControl();
+			tabs.Left = 12;
+			tabs.Top = 48;
+			tabs.Width = 1010;
+			tabs.Height = 535;
+			foreach (DataTable table in rxData.Tables)
+			{
+				TabPage page = new TabPage(table.TableName);
+				DataGridView grid = new DataGridView();
+				grid.Dock = DockStyle.Fill;
+				grid.ReadOnly = true;
+				grid.AllowUserToAddRows = false;
+				grid.AllowUserToDeleteRows = false;
+				grid.AllowUserToOrderColumns = true;
+				grid.AutoGenerateColumns = true;
+				grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells;
+				grid.DataSource = table;
+				page.Controls.Add(grid);
+				tabs.TabPages.Add(page);
+			}
+			form.Controls.Add(tabs);
+
+			Label warning = new Label();
+			warning.Left = 14;
+			warning.Top = 590;
+			warning.Width = 820;
+			warning.Height = 35;
+			warning.ForeColor = Color.DarkRed;
+			warning.Text = "只读验收：处方数据仅在当前窗口展示；不写入 GDS/业务数据库，不回填 POS 处方编号，不执行医保结算或处方核销。";
+			form.Controls.Add(warning);
+
+			Button close = new Button();
+			close.Text = "关闭";
+			close.Left = 925;
+			close.Top = 590;
+			close.Width = 90;
+			close.Height = 30;
+			close.DialogResult = DialogResult.OK;
+			form.Controls.Add(close);
+			form.AcceptButton = close;
+			form.CancelButton = close;
+			form.ShowDialog(this);
+		}
+	}
+
 	private DataSet BuildGDSRxDataSet(DataSet rxData, string authRxno, string epcToken, DataRow person, string insuAdmdvs)
 	{
 		DataSet result = new DataSet();
