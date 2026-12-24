@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Data;
@@ -14,29 +14,33 @@ namespace Drug.AppWin.Insurance;
 
 public class InsureClient : Client_Base
 {
-	// Build #14 测试版总闸：仅允许读卡及电子处方查询/下载；禁止真实医保结算、事中审核及处方核销。
-	// 正式生产版本不得直接沿用此测试开关。
+	// Build #15：测试模式下只开放真实读卡及 CFYYJG111/101/104 处方读取链路。
 	private const bool RX_SIMULATION_MODE = true;
 
 	private bool BlockRealTransactionInSimulation(string FOprName, string APICode)
 	{
-		if (!RX_SIMULATION_MODE)
-		{
-			return false;
-		}
-
+		if (!RX_SIMULATION_MODE) return false;
 		string code = (APICode ?? string.Empty).Trim();
-		if (code != "2101" && code != "2102" && code != "3101" && code != "3102" && code != "3103" && code != "7206" && code != "7207")
-		{
-			return false;
-		}
-
-		ErrorMsg = "当前为电子处方模拟测试模式，已在网络请求发送前拦截真实医保交易：" + code + "（" + FOprName + "）。";
+		if (code != "2101" && code != "2102" && code != "3101" && code != "3102" && code != "3103" && code != "7206" && code != "7207") return false;
+		ErrorMsg = "Build #15 测试保护：已拦截真实医保交易 " + code + "（" + FOprName + "），未发送网络请求。";
 		RetValue = string.Empty;
 		DB_outpuInfo = string.Empty;
-		LogHelper.WriteLog("【Build14模拟测试保护】", ErrorMsg + " 未发送网络请求。");
+		LogHelper.WriteLog("【Build15模拟测试保护】", ErrorMsg);
 		return true;
 	}
+
+	private bool AllowRxPrescriptionReadOnly(string FOprName, string APICode)
+	{
+		if (!RX_SIMULATION_MODE) return true;
+		string code = (APICode ?? string.Empty).Trim();
+		if (code == "CFYYJG111" || code == "CFYYJG101" || code == "CFYYJG104" || code == "1101" || code == "9001" || code == "9002") return true;
+		ErrorMsg = "Build #15 只允许真实读卡及电子处方查询/授权/下载；已拦截交易：" + code + "（" + FOprName + "），未发送网络请求。";
+		RetValue = string.Empty;
+		DB_outpuInfo = string.Empty;
+		LogHelper.WriteLog("【Build15只读接口保护】", ErrorMsg);
+		return false;
+	}
+
 	private string infno = "";
 
 	private string msgid = "";
@@ -351,10 +355,7 @@ public class InsureClient : Client_Base
 
 	public override bool WebAPI_Post(string FOprName, string APICode, string DataString)
 	{
-		if (BlockRealTransactionInSimulation(FOprName, APICode))
-		{
-			return false;
-		}
+		if (BlockRealTransactionInSimulation(FOprName, APICode)) return false;
 		LogHelper.WriteLog(FOprName + "接口开始", string.Format("入参：{0}", DataString.Replace("\n", "").Replace("\r", "")));
 		try
 		{
@@ -2667,10 +2668,8 @@ public class InsureClient : Client_Base
 
 	public bool RX_WebAPI_Post(string FOprName, string APICode, string DataString)
 	{
-		if (BlockRealTransactionInSimulation(FOprName, APICode))
-		{
-			return false;
-		}
+		if (!AllowRxPrescriptionReadOnly(FOprName, APICode)) return false;
+		if (BlockRealTransactionInSimulation(FOprName, APICode)) return false;
 		LogHelper.WriteLog(FOprName + "接口开始", string.Format("入参：{0}", DataString.Replace("\n", "").Replace("\r", "")));
 		try
 		{

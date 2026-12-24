@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -935,41 +935,10 @@ public class frmCardInfo : Form, ICardInfo
 				return;
 			}
 
-			// Persist into the existing GDS RXDLoad* tables used by the POS sale path.
-			DataSet gdsData = BuildGDSRxDataSet(rxData, authRxno, epcToken, person, insuAdmdvs);
-			if (!dbHelper.电子处方下载7203(hiRxno, gdsData))
-			{
-				MessageBox.Show("电子处方已从医保下载，但写入雨诺 GDS 处方表失败：" + dbHelper.ErrorMsg, "系统提示");
-				return;
-			}
-
-			// Feed the selected HI prescription number back into the original POS card-info payload.
-			if (!ParaList.ContainsKey("医保处方编号:")) ParaList.Add("医保处方编号:", hiRxno); else ParaList["医保处方编号:"] = hiRxno;
-			if (!ParaList.ContainsKey("医保处方号")) ParaList.Add("医保处方号", hiRxno); else ParaList["医保处方号"] = hiRxno;
-			if (!ParaList.ContainsKey("医保处方号:")) ParaList.Add("医保处方号:", hiRxno); else ParaList["医保处方号:"] = hiRxno;
-			if (!ParaList.ContainsKey("授权医保处方号:")) ParaList.Add("授权医保处方号:", authRxno); else ParaList["授权医保处方号:"] = authRxno;
-			if (!ParaList.ContainsKey("医保处方启用标志:")) ParaList.Add("医保处方启用标志:", "1"); else ParaList["医保处方启用标志:"] = "1";
-			if (!ParaList.ContainsKey("处方标志:")) ParaList.Add("处方标志:", "1"); else ParaList["处方标志:"] = "1";
-			if (rxData.Tables["处方门诊"].Rows.Count > 0)
-			{
-				DataRow rxOtp = rxData.Tables["处方门诊"].Rows[0];
-				病种编码 = GetRxValue(rxOtp, "病种编码");
-				病种名称 = GetRxValue(rxOtp, "病种名称");
-				主诊断代码 = GetRxValue(rxOtp, "主诊断代码");
-				主诊断名称 = GetRxValue(rxOtp, "主诊断名称");
-				ParaList["病种编码:"] = 病种编码;
-				ParaList["病种名称:"] = 病种名称;
-				ParaList["诊断代码:"] = 主诊断代码;
-				ParaList["诊断名称:"] = 主诊断名称;
-				string medType = GetRxValue(rxOtp, "医疗类别");
-				if (!string.IsNullOrEmpty(medType))
-				{
-					try { ((ListControl)cmbMedType).SelectedValue = medType; } catch { }
-				}
-			}
-			CheckRXFlag = true;
-			((Control)txtRXNo).Text = hiRxno;
-			MessageBox.Show("电子处方选择并下载成功。\r\n医保处方号：" + hiRxno, "系统提示");
+			// Build #15 只读验收：真实下载结果只在窗口展示，不写入 GDS/业务数据库，
+			// 不回填 POS 处方编号，不设置真实处方标志，不关联销售。
+			ShowReadOnlyPrescriptionData(rxData, hiRxno);
+			return;
 		}
 		catch (Exception ex)
 		{
