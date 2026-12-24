@@ -300,6 +300,20 @@ public class Trans : POS_Base
 		try
 		{
 			LogHelper.WriteLog("【PreExpenseCheck】", "开始");
+			// TEST模拟处方禁止进入真实POS销售及医保结算流程
+if (ListCardKeys != null
+    && ListCardKeys.ContainsKey("医保处方编号")
+    && ListCardKeys["医保处方编号"] != null
+    && ListCardKeys["医保处方编号"].StartsWith("TEST-", StringComparison.OrdinalIgnoreCase))
+{
+    LogHelper.WriteLog("【PreExpenseCheck】", "检测到TEST模拟处方，禁止进入真实销售及医保结算。");
+    MessageBox.Show(
+        "当前是电子处方模拟数据，不能用于真实销售、医保结算或处方核销。",
+        "模拟测试保护",
+        MessageBoxButtons.OK,
+        MessageBoxIcon.Warning);
+    return false;
+}
 			if (!dbHelper.GetRecCode(base.objMainApp.BillNo, ref base.RecCode))
 			{
 				MessageBox.Show(dbHelper.ErrorMsg, "系统提示");
