@@ -14,6 +14,29 @@ namespace Drug.AppWin.Insurance;
 
 public class InsureClient : Client_Base
 {
+	// Build #14 测试版总闸：仅允许读卡及电子处方查询/下载；禁止真实医保结算、事中审核及处方核销。
+	// 正式生产版本不得直接沿用此测试开关。
+	private const bool RX_SIMULATION_MODE = true;
+
+	private bool BlockRealTransactionInSimulation(string FOprName, string APICode)
+	{
+		if (!RX_SIMULATION_MODE)
+		{
+			return false;
+		}
+
+		string code = (APICode ?? string.Empty).Trim();
+		if (code != "2101" && code != "2102" && code != "3101" && code != "3102" && code != "3103" && code != "7206" && code != "7207")
+		{
+			return false;
+		}
+
+		ErrorMsg = "当前为电子处方模拟测试模式，已在网络请求发送前拦截真实医保交易：" + code + "（" + FOprName + "）。";
+		RetValue = string.Empty;
+		DB_outpuInfo = string.Empty;
+		LogHelper.WriteLog("【Build14模拟测试保护】", ErrorMsg + " 未发送网络请求。");
+		return true;
+	}
 	private string infno = "";
 
 	private string msgid = "";
@@ -328,6 +351,10 @@ public class InsureClient : Client_Base
 
 	public override bool WebAPI_Post(string FOprName, string APICode, string DataString)
 	{
+		if (BlockRealTransactionInSimulation(FOprName, APICode))
+		{
+			return false;
+		}
 		LogHelper.WriteLog(FOprName + "接口开始", string.Format("入参：{0}", DataString.Replace("\n", "").Replace("\r", "")));
 		try
 		{
@@ -2640,6 +2667,10 @@ public class InsureClient : Client_Base
 
 	public bool RX_WebAPI_Post(string FOprName, string APICode, string DataString)
 	{
+		if (BlockRealTransactionInSimulation(FOprName, APICode))
+		{
+			return false;
+		}
 		LogHelper.WriteLog(FOprName + "接口开始", string.Format("入参：{0}", DataString.Replace("\n", "").Replace("\r", "")));
 		try
 		{
