@@ -813,16 +813,16 @@ public class frmCardInfo : Form, ICardInfo
 				MessageBox.Show("请先完成医保读卡！", "系统提示");
 				return;
 			}
-			// Build #15 修正：禁止因读卡凭证类型缺少/不等于03而自动进入模拟处方。
-			// CFYYJG111要求使用社保卡读卡交易流水号；参数不满足时明确提示，不展示虚构处方。
-			if (!ParaList.ContainsKey("就诊凭证类型:") || ParaList["就诊凭证类型:"] != "03")
+			// 测试要求：只要医保读卡成功，就按本次读卡实际返回的凭证类型/编号调用 CFYYJG111。
+			// 不再强制要求实体社保卡(03)，也不使用社保卡号字段替代就诊凭证编号。
+			if (!ParaList.ContainsKey("就诊凭证类型:") || string.IsNullOrEmpty(ParaList["就诊凭证类型:"].Trim()))
 			{
-				MessageBox.Show("当前读卡返回的就诊凭证类型不是03，不能按CFYYJG111电子处方接口规范查询真实处方。请使用支持的社保卡读卡方式后重试。本次不会显示模拟处方。", "电子处方查询条件不满足");
+				MessageBox.Show("读卡成功，但没有返回就诊凭证类型，无法调用 CFYYJG111。", "系统提示");
 				return;
 			}
-			if (!ParaList.ContainsKey("社保卡号:") || string.IsNullOrEmpty(ParaList["社保卡号:"].Trim()))
+			if (!ParaList.ContainsKey("就诊凭证编号:") || string.IsNullOrEmpty(ParaList["就诊凭证编号:"].Trim()))
 			{
-				MessageBox.Show("读卡器没有返回社保卡卡号/读卡流水号，不能调用 CFYYJG111。请检查社保卡读卡返回值。", "系统提示");
+				MessageBox.Show("读卡成功，但没有返回就诊凭证编号，无法调用 CFYYJG111。请检查当前读卡方式返回的凭证编号。", "系统提示");
 				return;
 			}
 
@@ -830,7 +830,8 @@ public class frmCardInfo : Form, ICardInfo
 			string personCertType = person["人员证件类型"].ToString().Trim();
 			string certNo = person["证件号码"].ToString().Trim();
 			string personName = person["人员姓名"].ToString().Trim();
-			string cardSerialNo = ParaList["社保卡号:"].Trim();
+			string visitCertType = ParaList["就诊凭证类型:"].Trim();
+			string visitCertNo = ParaList["就诊凭证编号:"].Trim();
 			string insuAdmdvs = ParaList.ContainsKey("参保地医保区划:") ? ParaList["参保地医保区划:"].Trim() : "";
 			if (dsReadCard.Tables.Contains("参保信息") && dsReadCard.Tables["参保信息"].Rows.Count > 0 && cmbInsureType.SelectedValue != null)
 			{
@@ -852,8 +853,8 @@ public class frmCardInfo : Form, ICardInfo
 				return;
 			}
 
-			// 1. CFYYJG111: only the social-security-card credential type is accepted by the specification.
-			if (!ClientYB.获取电子处方访问令牌_CFYYJG111("03", cardSerialNo, personCertType, certNo, personName))
+			// 1. CFYYJG111: pass through the credential type and credential number returned by this card-read session.
+			if (!ClientYB.获取电子处方访问令牌_CFYYJG111(visitCertType, visitCertNo, personCertType, certNo, personName))
 			{
 				MessageBox.Show("获取电子处方访问令牌失败：" + ClientYB.ErrorMsg, "医保接口提示");
 				return;
