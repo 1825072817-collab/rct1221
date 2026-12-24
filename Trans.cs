@@ -16,6 +16,9 @@ public class Trans : POS_Base
 {
 	private ObjectFactory MainFactory = null;
 
+	// 电子处方测试保护开关：测试版保持 true；正式生产版必须改为 false 后重新编译。
+	private const bool RX_SIMULATION_MODE = true;
+
 	private AuxAccesser dbLocalHelper = null;
 
 	private MedPOSAccesser dbHelper = null;
@@ -1514,6 +1517,22 @@ if (ListCardKeys != null
 		try
 		{
 			LogHelper.WriteLog("【PreExpense】", "开始");
+			// 测试模式总闸：在解析销售单和调用任何医保交易接口之前拦截。
+			// 不返回医保成功，不调用普通2101、电子处方结算或后续核销。
+			if (RX_SIMULATION_MODE)
+			{
+				base.objMainApp.YBResult = false;
+				base.objMainApp.DeductAmount = "0";
+				LogHelper.WriteLog("【电子处方模拟测试】", "RX_SIMULATION_MODE=true，已阻止真实医保预结算/结算流程。");
+				MessageBox.Show(
+					"当前为电子处方开发测试模式。\r\n\r\n"
+					+ "已阻止真实医保预结算、结算及处方核销。\r\n"
+					+ "本次不会产生医保结算成功结果。",
+					"模拟测试保护",
+					MessageBoxButtons.OK,
+					MessageBoxIcon.Warning);
+				return false;
+			}
 			if (!AnalyseCardInfo())
 			{
 				return false;
