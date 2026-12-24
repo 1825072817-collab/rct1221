@@ -813,26 +813,11 @@ public class frmCardInfo : Form, ICardInfo
 				MessageBox.Show("请先完成医保读卡！", "系统提示");
 				return;
 			}
+			// Build #15 修正：禁止因读卡凭证类型缺少/不等于03而自动进入模拟处方。
+			// CFYYJG111要求使用社保卡读卡交易流水号；参数不满足时明确提示，不展示虚构处方。
 			if (!ParaList.ContainsKey("就诊凭证类型:") || ParaList["就诊凭证类型:"] != "03")
 			{
-				// 无实体社保卡的开发/验收环境：仅演示处方选择窗口，不调用医保接口、不写入GDS表、不设置真实处方标志。
-				DataSet mockAuthData = new DataSet("电子处方模拟数据");
-				DataTable mockTable = new DataTable("基本信息");
-				mockTable.Columns.Add("医保处方号", typeof(string));
-				mockTable.Columns.Add("电子处方访问令牌", typeof(string));
-				mockTable.Columns.Add("医保处方授权编号", typeof(string));
-				mockTable.Columns.Add("处方状态", typeof(string));
-				mockTable.Columns.Add("开方时间", typeof(string));
-				mockTable.Columns.Add("提示", typeof(string));
-				mockTable.Rows.Add("TEST-RX-DO-NOT-USE", "TEST-TOKEN-DO-NOT-USE", "TEST-AUTH-DO-NOT-USE", "模拟数据（非医保真实处方）", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), "仅用于检查选择窗口；不会下载、入库、结算或核销");
-			mockAuthData.Tables.Add(mockTable);
-				using (电子处方线下流转授权 selector = new 电子处方线下流转授权(mockAuthData, "线下"))
-				{
-					if (selector.ShowDialog() == DialogResult.OK)
-					{
-						ShowMockPrescriptionDownload();
-					}
-				}
+				MessageBox.Show("当前读卡返回的就诊凭证类型不是03，不能按CFYYJG111电子处方接口规范查询真实处方。请使用支持的社保卡读卡方式后重试。本次不会显示模拟处方。", "电子处方查询条件不满足");
 				return;
 			}
 			if (!ParaList.ContainsKey("社保卡号:") || string.IsNullOrEmpty(ParaList["社保卡号:"].Trim()))
@@ -1011,73 +996,6 @@ public class frmCardInfo : Form, ICardInfo
 
 			if (form.ShowDialog(this) == DialogResult.OK)
 				MessageBox.Show("模拟下载展示完成。没有调用医保接口，没有写入数据库，也没有设置真实处方标志。", "模拟测试");
-		}
-	}
-
-
-	// Build #15：真实电子处方只读展示。仅绑定内存 DataSet，不写数据库、不回填 POS、不触发结算/核销。
-	private void ShowReadOnlyPrescriptionData(DataSet rxData, string hiRxno)
-	{
-		using (Form form = new Form())
-		{
-			form.Text = "医保电子处方只读验收 - " + hiRxno;
-			form.StartPosition = FormStartPosition.CenterParent;
-			form.Width = 1050;
-			form.Height = 680;
-			form.MinimizeBox = false;
-			form.MaximizeBox = true;
-
-			Label title = new Label();
-			title.Left = 12;
-			title.Top = 12;
-			title.Width = 1000;
-			title.Height = 28;
-			title.Font = new Font("微软雅黑", 10F, FontStyle.Bold);
-			title.Text = "真实医保处方编号：" + hiRxno + "    （只读验收，不关联销售单）";
-			form.Controls.Add(title);
-
-			TabControl tabs = new TabControl();
-			tabs.Left = 12;
-			tabs.Top = 48;
-			tabs.Width = 1010;
-			tabs.Height = 535;
-			foreach (DataTable table in rxData.Tables)
-			{
-				TabPage page = new TabPage(table.TableName);
-				DataGridView grid = new DataGridView();
-				grid.Dock = DockStyle.Fill;
-				grid.ReadOnly = true;
-				grid.AllowUserToAddRows = false;
-				grid.AllowUserToDeleteRows = false;
-				grid.AllowUserToOrderColumns = true;
-				grid.AutoGenerateColumns = true;
-				grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells;
-				grid.DataSource = table;
-				page.Controls.Add(grid);
-				tabs.TabPages.Add(page);
-			}
-			form.Controls.Add(tabs);
-
-			Label warning = new Label();
-			warning.Left = 14;
-			warning.Top = 590;
-			warning.Width = 820;
-			warning.Height = 35;
-			warning.ForeColor = Color.DarkRed;
-			warning.Text = "只读验收：处方数据仅在当前窗口展示；不写入 GDS/业务数据库，不回填 POS 处方编号，不执行医保结算或处方核销。";
-			form.Controls.Add(warning);
-
-			Button close = new Button();
-			close.Text = "关闭";
-			close.Left = 925;
-			close.Top = 590;
-			close.Width = 90;
-			close.Height = 30;
-			close.DialogResult = DialogResult.OK;
-			form.Controls.Add(close);
-			form.AcceptButton = close;
-			form.CancelButton = close;
-			form.ShowDialog(this);
 		}
 	}
 
