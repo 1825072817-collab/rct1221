@@ -14,33 +14,6 @@ namespace Drug.AppWin.Insurance;
 
 public class InsureClient : Client_Base
 {
-	// Build #15：测试模式下只开放真实读卡及 CFYYJG111/101/104 处方读取链路。
-	private const bool RX_SIMULATION_MODE = true;
-
-	private bool BlockRealTransactionInSimulation(string FOprName, string APICode)
-	{
-		if (!RX_SIMULATION_MODE) return false;
-		string code = (APICode ?? string.Empty).Trim();
-		if (code != "2101" && code != "2102" && code != "3101" && code != "3102" && code != "3103" && code != "7206" && code != "7207") return false;
-		ErrorMsg = "Build #15 测试保护：已拦截真实医保交易 " + code + "（" + FOprName + "），未发送网络请求。";
-		RetValue = string.Empty;
-		DB_outpuInfo = string.Empty;
-		LogHelper.WriteLog("【Build15模拟测试保护】", ErrorMsg);
-		return true;
-	}
-
-	private bool AllowRxPrescriptionReadOnly(string FOprName, string APICode)
-	{
-		if (!RX_SIMULATION_MODE) return true;
-		string code = (APICode ?? string.Empty).Trim();
-		if (code == "CFYYJG111" || code == "CFYYJG101" || code == "CFYYJG104" || code == "1101" || code == "9001" || code == "9002") return true;
-		ErrorMsg = "Build #15 只允许真实读卡及电子处方查询/授权/下载；已拦截交易：" + code + "（" + FOprName + "），未发送网络请求。";
-		RetValue = string.Empty;
-		DB_outpuInfo = string.Empty;
-		LogHelper.WriteLog("【Build15只读接口保护】", ErrorMsg);
-		return false;
-	}
-
 	private string infno = "";
 
 	private string msgid = "";
@@ -355,12 +328,20 @@ public class InsureClient : Client_Base
 
 	public override bool WebAPI_Post(string FOprName, string APICode, string DataString)
 	{
-		if (BlockRealTransactionInSimulation(FOprName, APICode)) return false;
 		LogHelper.WriteLog(FOprName + "接口开始", string.Format("入参：{0}", DataString.Replace("\n", "").Replace("\r", "")));
 		try
 		{
 			DB_inputInfo = DataString.Replace("\n", "").Replace("\r", "");
 			frmPara.FShow(InputFlag: true, DataString);
+			if (APICode.StartsWith("CFYYJG", StringComparison.OrdinalIgnoreCase))
+			{
+				if (string.IsNullOrWhiteSpace(RX_PassID) || string.IsNullOrWhiteSpace(RX_SecreKey))
+				{
+					ErrorMsg = "电子处方中心 RX_PassID 或 RX_SecreKey 未配置，请使用医保电子处方中心单独分配的凭据。";
+					LogHelper.WriteLog(FOprName, ErrorMsg);
+					return false;
+				}
+			}
 			CreateHash(APICode);
 			string text = ((long)DateTime.UtcNow.Subtract(new DateTime(1970, 1, 1)).TotalSeconds).ToString();
 			string text2 = Guid.NewGuid().ToString().Replace("-", "");
@@ -2638,29 +2619,38 @@ public class InsureClient : Client_Base
 	public string RX_GetWebURL(string APICode)
 	{
 		string text = "";
-		text = ((!(objSystemProfile.ListKey["GDSSZ-ConnInfoCode"] == "1")) ? RX_WebURL : (RX_WebURL + APICode));
-		if (ProCode == "4401")
+		// 电子处方中心接口独立使用 RX_WebURL，不受普通医保 GDSSZ-ConnInfoCode 影响。
+		if (APICode.StartsWith("CFYYJG", StringComparison.OrdinalIgnoreCase))
 		{
-			switch (APICode)
+			string baseUrl = (RX_WebURL ?? "").Trim().TrimEnd('/');
+			if (baseUrl.Length == 0)
 			{
-			default:
-				if (!(APICode == "2203"))
+				throw new InvalidOperationException("电子处方中心 RX_WebURL 未配置。请配置生产网关基础地址。");
+			}
+			text = baseUrl + "/" + APICode;
+		}
+		else
+		{
+			text = ((!(objSystemProfile.ListKey["GDSSZ-ConnInfoCode"] == "1")) ? RX_WebURL : (RX_WebURL + APICode));
+			if (ProCode == "4401")
+			{
+				switch (APICode)
 				{
+				default:
+					if (!(APICode == "2203")) break;
+					goto case "9001";
+				case "9001":
+				case "1101":
+				case "1160":
+				case "2201":
+				case "2202":
+					text = RX_WebURLJS + APICode;
 					break;
 				}
-				goto case "9001";
-			case "9001":
-			case "1101":
-			case "1160":
-			case "2201":
-			case "2202":
-				text = RX_WebURLJS + APICode;
-				break;
 			}
-		}
-		if (ProCode == "4403" && (APICode == "YDZF102" || APICode == "CFYYJG111"))
-		{
-			text = "http://phar-sz.gd.hsip.gov.cn/ebus/gdyb_api/prd/hsa/hgs/" + APICode;
+			// 保留原有深圳在线库存接口路由；不再将电子处方 CFYYJG111 指向此地址。
+			if (ProCode == "4403" && APICode == "YDZF102")
+				text = "http://phar-sz.gd.hsip.gov.cn/ebus/gdyb_api/prd/hsa/hgs/" + APICode;
 		}
 		LogHelper.WriteLog("请求地址：", text);
 		return text;
@@ -2668,8 +2658,6 @@ public class InsureClient : Client_Base
 
 	public bool RX_WebAPI_Post(string FOprName, string APICode, string DataString)
 	{
-		if (!AllowRxPrescriptionReadOnly(FOprName, APICode)) return false;
-		if (BlockRealTransactionInSimulation(FOprName, APICode)) return false;
 		LogHelper.WriteLog(FOprName + "接口开始", string.Format("入参：{0}", DataString.Replace("\n", "").Replace("\r", "")));
 		try
 		{
@@ -2684,7 +2672,7 @@ public class InsureClient : Client_Base
 				return false;
 			}
 			string text3 = RX_GetWebURL(APICode);
-			LogHelper.WriteLog("【接口加密参数】", "【RX_Passid】" + PassID + "【RX_SecreKey】" + RX_SecreKey);
+			LogHelper.WriteLog("【接口加密参数】", "电子处方中心签名参数已生成（凭据已隐藏）");
 			LogHelper.WriteLog(FOprName, "端口号：" + text3);
 			HttpWebRequest httpWebRequest = (HttpWebRequest)WebRequest.Create(text3);
 			httpWebRequest.Method = "POST";
@@ -2693,7 +2681,7 @@ public class InsureClient : Client_Base
 			httpWebRequest.Headers.Add("x-tif-timestamp", text);
 			httpWebRequest.Headers.Add("x-tif-nonce", text2);
 			httpWebRequest.Headers.Add("x-tif-signature", enCodeValue);
-			LogHelper.WriteLog("接口参数", "【RX_Passid】" + PassID + "【RX_timestamp】" + text + "【RX_nonce】" + text2 + "【RX_signature】" + enCodeValue);
+			LogHelper.WriteLog("接口参数", "【RX_timestamp】" + text + "【RX_nonce】" + text2 + "【RX_signature】已生成（凭据已隐藏）");
 			byte[] bytes = Encoding.UTF8.GetBytes(DataString);
 			httpWebRequest.ContentLength = bytes.Length;
 			using (Stream stream = httpWebRequest.GetRequestStream())
